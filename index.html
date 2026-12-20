@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Физика дорог: Инерция</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; padding: 14px; background: #f0f4f8; color: #1e293b; display: flex; justify-content: center; }
+  .app { width: 100%; max-width: 460px; background: #ffffff; border-radius: 18px; padding: 18px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); }
+  .badge { display: inline-block; background: #fef08a; color: #854d0e; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 20px; margin-bottom: 6px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #0f172a; }
+  .subtitle { margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.4; }
+  .road-box { position: relative; width: 100%; height: 135px; background: #334155; border-radius: 12px; overflow: hidden; margin-bottom: 14px; border: 2px solid #1e293b; }
+  .road-box.wet { background: #1e293b; }
+  .road-box.ice { background: #7dd3fc; }
+  .road-line { position: absolute; top: 50%; left: 0; right: 0; border-top: 2px dashed rgba(255,255,255,0.45); }
+  .crosswalk { position: absolute; right: 42px; top: 0; bottom: 0; width: 28px; background: repeating-linear-gradient(to bottom, #ffffff 0px, #ffffff 10px, transparent 10px, transparent 20px); opacity: 0.9; }
+  .pedestrian { position: absolute; right: 46px; top: 10px; font-size: 24px; transition: top 0.4s; }
+  .zone-react { position: absolute; bottom: 18px; left: 22px; height: 14px; background: #facc15; border-radius: 3px 0 0 3px; width: 0; }
+  .zone-brake { position: absolute; bottom: 18px; left: 22px; height: 14px; background: #ef4444; border-radius: 0 3px 3px 0; width: 0; }
+  .car { position: absolute; bottom: 26px; left: 10px; font-size: 32px; transform: scaleX(-1); z-index: 5; }
+  .dist-tag { position: absolute; top: 8px; left: 10px; background: rgba(15,23,42,0.75); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 6px; }
+  .legend { display: flex; gap: 12px; font-size: 11px; margin-bottom: 14px; color: #475569; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  .control { margin-bottom: 12px; background: #f8fafc; padding: 10px 12px; border-radius: 10px; border: 1px solid #e2e8f0; }
+  .control-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .val { color: #2563eb; font-weight: 700; }
+  input[type="range"] { width: 100%; accent-color: #2563eb; cursor: pointer; }
+  .surfaces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+  .surf-btn { padding: 8px 4px; border: 1.5px solid #cbd5e1; background: #fff; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .surf-btn.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .btn-go { width: 100%; padding: 13px; background: #2563eb; color: #fff; border: none; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
+  .btn-go:disabled { background: #94a3b8; box-shadow: none; }
+  .result { margin-top: 14px; padding: 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; display: none; }
+  .result.ok { display: block; background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+  .result.fail { display: block; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+  .formula-note { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(0,0,0,0.15); font-size: 12px; }
+  .footer { margin-top: 14px; text-align: center; font-size: 11px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<div class="app">
+  <span class="badge">ФИЗИКА ДОРОГ • ГЕКС</span>
+  <h1>Инерция: успеет ли водитель?</h1>
+  <p class="subtitle">Задача: останови машину до перехода (дистанция <b>35 м</b>). Меняй скорость, реакцию и покрытие!</p>
+
+  <div class="road-box" id="road">
+    <div class="dist-tag">До перехода: 35 м</div>
+    <div class="road-line"></div>
+    <div class="crosswalk"></div>
+    <div class="pedestrian" id="ped">🚶</div>
+    <div class="zone-react" id="zReact"></div>
+    <div class="zone-brake" id="zBrake"></div>
+    <div class="car" id="car">🚗</div>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:#facc15;"></i>По инерции (реакция)</span>
+    <span><i class="dot" style="background:#ef4444;"></i>Тормозной путь</span>
+  </div>
+
+  <div class="control">
+    <div class="control-head"><span>Скорость автомобиля (v):</span><span class="val" id="vOut">60 км/ч (16.7 м/с)</span></div>
+    <input type="range" id="vRange" min="20" max="90" step="5" value="60">
+  </div>
+
+  <div class="control">
+    <div class="control-head"><span>Время реакции водителя (t):</span><span class="val" id="tOut">1.0 с (обычное)</span></div>
+    <input type="range" id="tRange" min="0.5" max="2.0" step="0.1" value="1.0">
+  </div>
+
+  <div class="surfaces">
+    <button class="surf-btn active" data-mu="0.7" data-cls="">☀️ Сухо (μ=0.7)</button>
+    <button class="surf-btn" data-mu="0.4" data-cls="wet">🌧️ Дождь (μ=0.4)</button>
+    <button class="surf-btn" data-mu="0.15" data-cls="ice">❄️ Гололёд (μ=0.15)</button>
+  </div>
+
+  <button class="btn-go" id="goBtn">▶ Запустить тест</button>
+
+  <div class="result" id="resBox"></div>
+  <div class="footer">ГУО «Гимназия № 4 г. Витебска имени М.И. Денисенко»</div>
+</div>
+
+<script>
+  const vRange = document.getElementById('vRange');
+  const tRange = document.getElementById('tRange');
+  const vOut = document.getElementById('vOut');
+  const tOut = document.getElementById('tOut');
+  const surfBtns = document.querySelectorAll('.surf-btn');
+  const road = document.getElementById('road');
+  const car = document.getElementById('car');
+  const ped = document.getElementById('ped');
+  const zReact = document.getElementById('zReact');
+  const zBrake = document.getElementById('zBrake');
+  const goBtn = document.getElementById('goBtn');
+  const resBox = document.getElementById('resBox');
+
+  let mu = 0.7;
+  const targetDist = 35; // метров до зебры
+
+  function updateLabels() {
+    const vKmh = Number(vRange.value);
+    const vMs = (vKmh / 3.6).toFixed(1);
+    vOut.textContent = `${vKmh} км/ч (${vMs} м/с)`;
+
+    const t = Number(tRange.value).toFixed(1);
+    let note = 'обычное';
+    if (t <= 0.7) note = 'быстрое';
+    if (t >= 1.4) note = 'отвлёкся в телефон!';
+    tOut.textContent = `${t} с (${note})`;
+  }
+
+  vRange.addEventListener('input', updateLabels);
+  tRange.addEventListener('input', updateLabels);
+
+  surfBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      surfBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mu = Number(btn.dataset.mu);
+      road.className = 'road-box ' + btn.dataset.cls;
+    });
+  });
+
+  goBtn.addEventListener('click', () => {
+    goBtn.disabled = true;
+    resBox.style.display = 'none';
+    car.style.transition = 'none';
+    car.style.left = '10px';
+    zReact.style.transition = 'none';
+    zReact.style.width = '0px';
+    zBrake.style.transition = 'none';
+    zBrake.style.width = '0px';
+    ped.style.top = '52px';
+
+    const vMs = Number(vRange.value) / 3.6;
+    const t = Number(tRange.value);
+    const g = 9.8;
+
+    const sReact = vMs * t;
+    const sBrake = (vMs * vMs) / (2 * mu * g);
+    const sTotal = sReact + sBrake;
+
+    const roadW = road.clientWidth;
+    const crossX = roadW - 70; // координата зебры
+    const startX = 10;
+    const pxPerMeter = (crossX - startX) / targetDist;
+
+    const reactPx = Math.min(sReact * pxPerMeter, roadW - 25);
+    const totalPx = Math.min(sTotal * pxPerMeter, roadW - 20);
+    const brakePx = Math.max(0, totalPx - reactPx);
+
+    setTimeout(() => {
+      car.style.transition = `left ${t * 0.7}s linear`;
+      car.style.left = `${startX + reactPx}px`;
+      zReact.style.transition = `width ${t * 0.7}s linear`;
+      zReact.style.width = `${reactPx}px`;
+
+      setTimeout(() => {
+        const brakeTime = Math.max(0.6, Math.min(1.8, sBrake / 20));
+        car.style.transition = `left ${brakeTime}s cubic-bezier(0.22, 1, 0.36, 1)`;
+        car.style.left = `${startX + totalPx}px`;
+        zBrake.style.left = `${startX + reactPx + 12}px`;
+        zBrake.style.transition = `width ${brakeTime}s cubic-bezier(0.22, 1, 0.36, 1)`;
+        zBrake.style.width = `${brakePx}px`;
+
+        setTimeout(() => {
+          const safe = sTotal <= targetDist;
+          resBox.className = 'result ' + (safe ? 'ok' : 'fail');
+          resBox.style.display = 'block';
+          resBox.innerHTML = `
+            <b>${safe ? '✅ Успел остановиться!' : '⚠️ Опасно! Машина выехала на переход!'}</b><br>
+            • По инерции за время реакции (S₁ = v·t): <b>${sReact.toFixed(1)} м</b><br>
+            • Тормозной путь (S₂ = v² / 2μg): <b>${sBrake.toFixed(1)} м</b><br>
+            • Итого остановочный путь: <b>${sTotal.toFixed(1)} м</b> (до перехода 35 м)
+            <div class="formula-note">💡 <b>Вывод:</b> даже до нажатия на тормоз машина по инерции пролетает ${sReact.toFixed(1)} м!</div>
+          `;
+          if (safe) ped.style.top = '10px';
+          goBtn.disabled = false;
+        }, brakeTime * 1000 + 100);
+      }, t * 700);
+    }, 50);
+  });
+</script>
+</body>
+</html>
